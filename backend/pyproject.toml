@@ -8,6 +8,7 @@ dependencies = [
   "argon2-cffi>=25.1,<26",
   "fastapi>=0.115,<1",
   "httpx2>=2.0,<3",
+  "langgraph>=1.0,<2",
   "psycopg[binary]>=3.2,<4",
   "pgvector>=0.4,<0.5",
   "sentence-transformers==5.2.0",

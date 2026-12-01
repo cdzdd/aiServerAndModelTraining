@@ -89,7 +89,7 @@ def _fallback(question, allowed):
     return _token("fallback", matched) if len(matched) == 1 else _token("unavailable")
 
 
-async def _classify(key, prompt):
+async def _classify(key, prompt, *, system=_SYSTEM):
     async with asyncio.timeout(12):
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(10, connect=4), follow_redirects=False, trust_env=False
@@ -101,7 +101,7 @@ async def _classify(key, prompt):
                 json={
                     "model": "deepseek-flash",
                     "messages": [
-                        {"role": "system", "content": _SYSTEM},
+                        {"role": "system", "content": system},
                         {"role": "user", "content": prompt},
                     ],
                     "response_format": {"type": "json_object"},

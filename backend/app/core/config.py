@@ -58,6 +58,9 @@ class Settings(BaseSettings):
         default=None, validation_alias="FUND_ASSISTANT_SERVICE_KEY"
     )
     fund_assistant_kb_id: UUID | None = Field(default=None, validation_alias="FUND_ASSISTANT_KB_ID")
+    fund_action_graph_enabled: bool = Field(
+        default=False, validation_alias="FUND_ACTION_GRAPH_ENABLED"
+    )
     fund_guide_deepseek_key: SecretStr | None = Field(
         default=None, validation_alias="FUND_GUIDE_DEEPSEEK_KEY"
     )

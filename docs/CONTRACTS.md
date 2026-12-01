@@ -304,6 +304,36 @@ CI默认使用Mock模型和可复现的小型 embedding fixture，数据库权�
 
 专属内部接口`/internal/fund-assistant`的字段、异步状态、鉴权、知识导入和网络边界见[模块契约](../backend/app/modules/fund_assistant/README.md)。基金用户沿基金登录，由基金后端固定服务密钥和认证用户ID调用，不接收浏览器选择的QA用户、知识库、模型或工具。只对专有标记的私有KB提供业务解释，永不执行交易。
 
+todo-027 / BA-07.1 在同一前缀加入可关闭的固定 `ADD_FAVORITE` 办理图，完整路径与状态见上述模块契约“固定办理图”。QA只识别意图、暂停和接收回执；基金Java后端负责真实产品选择、当前用户授权及自选写入。只允许基金INVESTOR推进自己的会话；保留原只读指南、独立问答角色和凭据边界。图从PostgreSQL检查点恢复，模型建议不充当授权或执行结果。
+
+成功finish可附固定三字段receipt；完成后可异步生成一次事实约束摘要，回执返回不等待模型，失败不改变业务成功。GET工作流同时返回最多20项按创建时间排序的history及原run语义；run包含requestText/createdAt和可选summary/summaryStatus，细则及028迁移兼容性见同一模块契约。不会把用户自然语言当成回执，也不允许QA反调基金执行。
+
+BA-07.2在同一图增加query节点：INVESTOR可LIST_MY_ORDERS，OPERATOR/ADMIN可LIST_CLEARING_RUNS或RECONCILIATION_SUMMARY；ADD_FAVORITE仍只给INVESTOR。实际分类按角色提供允许集，并在服务端独立复核。等待查询的run提供waiting_for_query/queryKind；Java查询数据仅在基金端展示，空POST query-complete推进终态，不回传业务数据或触发摘要。检查点持久保存queryKind，无新增数据库迁移；归属、当前角色、取消与完成幂等遵循模块契约。
+
+首个业务表单切片只新增INVESTOR的PURCHASE_FUND：真实节点business_dispatch/purchase_form/business_confirmation/business_receipt，run投影businessKind；等待状态为waiting_for_form及waiting_for_business_confirmation。Java表单、试算及提交仍是业务权威，只将actionId交select/finish，不把金额、账户或订单传给QA/提供商。迁移029将缓存status扩至64字符；图lane元数据及可证实visited顺序供前端展示，原节点ID及自选/查询协议保留。未开放其他业务写动作。
+
+BA-07.5只读部分增加ADMIN专用ADMIN_AUDIT_SUMMARY，复用queryKind、waiting_for_query和空query-complete；模型不能为其他角色扩权，不将审计数据传QA，未增加其他管理员操作或迁移。
+
+BA-07.4增加仅OPERATOR/ADMIN的CREATE_APPLICATION_EXPORT/REGENERATE_APPLICATION_EXPORT，共享业务确认与回执节点，表单节点为export_form（input lane）。Java保留日期、TA、原导出ID、任务结果及文件，QA只收select/finish的actionId，不接收或输出文件；任务受理与实际文件生成完成分别由基金端记录。原purchase及只读/自选协议保留，无新迁移。
+
+下一维护切片加入staff的PUBLISH_NAV/REGISTER_MONEY_INCOME，共用maintenance_form；普通未发布净值与全新货币收益登记分别由Java原服务处理，已发布/used净值修订、重清、旧收益更正不扩权。QA只分类、暂停和接收opaque actionId回执，不接收产品/日期/数字或执行结果；Java负责锁内重检快照，旧分支及029状态协议保留。
+
+已确认的五类业务完成回调复用异步一句总结：程序仅从已校验检查点kind保存businessKind枚举，不新增Java回执字段，不向模型发送业务数据。输出严格按受理/发布/登记事实白名单，导出只称任务受理；重放和恢复沿原at-most-once规则，旧自选三事实总结及只读查询协议保留。
+
+CQ仅新增ADMIN的CREATE_NAV_REVISION/PREVIEW_RECLEARING，共用reclearing_form和既有确认/回执。正式执行/提交重清/跳确认不在允许集，不能降为候选或预演；修订ID、候选值、原因及逐户影响不传QA。程序事实总结白名单扩至这两类，仅称候选保存/预演生成，绝不称资产或净值已调整，无新迁移。
+
+最后结算两动作仅ADMIN：APPROVE_CARD_CHANGE审批已有待审申请，RESTORE_CARD_RECEIPTS只恢复单卡收款能力。共用settlement_form/确认/回执，仍只收actionId；新申请、付款到账/重试或批量请求不能降级，姓名/卡账户/理由仅在Java。总结白名单仅申请已核准/卡已恢复收款能力，无迁移。
+
+产品/费率新增staff的CREATE_FUND_DRAFT、UPDATE_FUND_RULES、REPLACE_FEE_TIERS，共用product_form。新建固定草稿，普通规则只针对既有产品，费率整档替换不重算历史；终止清盘/批量/直接开放/绕确认不能降级。所有字段与费率留Java，只opaqueactionId/outcome及程序意图枚举摘要，无新迁移。
+
+运营新增staff的ADD_TRADING_CALENDAR_DAY/START_TRADE_CONFIRMATION，共用operations_form。前者只补未来缺失单日/open留Java；后者同源固定CONFIRM（到期订单/转换/分红/对账），不PAY/ALL/重清，不是界面按钮或单订单请求。仅actionId回调和受理/补录枚举摘要，任务结果与日期/开放标志不上传QA，保持无迁移。
+
+BA-07.6账户/现金只INVESTOR本账号：OPEN_SIM_ACCOUNT/COMPLETE_RISK_ASSESSMENT/BIND_SIM_CARD共investor_account_form，TOP_UP_SIM_FUNDS/WITHDRAW_SIM_FUNDS用sim_cash_form。答案/银行/姓名/金额仅Java，拒真实金融、代客授信转账、敏感卡码、代填评级与混合绕确认；QA仅opaqueactionId和模拟/完成事实总结，无迁移。
+
+本人普通赎回/撤单新增REDEEM_FUND/CANCEL_TRADE_ORDER，共investor_trade_form，仅INVESTOR。单账户、待确认普通申赎、无组子单；参数和真实结果留Java，拒已确认撤销/跨卡组/直接付款/收益保证/代客，区分业务撤单与助手取消，总结仅申请受理/订单撤销，无迁移。
+
+本人权益/定投新增SUBSCRIBE_FUND_OFFERING、CONVERT_FUND_HOLDING、SET_DIVIDEND_PREFERENCE（investor_benefits_form）及CREATE_SIP_PLAN、UPDATE_SIP_PLAN、SET_SIP_STATUS（sip_form），均仅INVESTOR。两个真实input节点沿waiting_for_form、原业务确认/回执，仍仅opaque actionId/outcome，无新迁移。认购仅募集申请；转换限同一账户支持组合、不要求同TA；偏好仅Cash/Reinvest；定投限未来参数及本人支持状态，允许终止本人计划但不恢复已终止计划，不运行后台SIP/PAY/ALL或即时扣款。全部参数/ID/金额/偏好/执行结果留Java，QA持久化kind与阶段，提供商问题脱敏计划ID/期次/金额；程序事实摘要只说受理/保存/计划创建或更新，不称募集成立、退款、分红派发、扣款或到账。
+
 `FUND_ASSISTANT_SERVICE_KEY`和`FUND_ASSISTANT_KB_ID`未配置或为空时集成禁用，不改变原QA用户路由。每基金用户的技术身份/会话隔离，生成复用原chat全局槽、compute队列及既有台式机认证；原节点token和协议不变，不为接入默认注册新节点或加载第二模型。服务端内部连接由运维核定，秘密不下发浏览器、不提交Git。
 
 ## 026 模型状态与等待反馈补充

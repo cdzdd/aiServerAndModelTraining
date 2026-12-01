@@ -31,6 +31,7 @@ from app.modules.compute.router import router as compute_router
 from app.modules.feedback.router import router as feedback_router
 from app.modules.fund_assistant.router import router as fund_assistant_router
 from app.modules.fund_assistant.service import READ_ONLY_INSTRUCTION
+from app.modules.fund_assistant.workflow import recover as recover_fund_workflows
 from app.modules.handoff.router import router as handoff_router
 from app.modules.ingestion.router import router as ingestion_router
 from app.modules.ingestion.upload_limit import UploadLimitMiddleware
@@ -83,6 +84,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     recover_generations, app.state.session_factory, app.state.chat_clock()
                 )
                 await run_in_threadpool(cleanup_compute, app, recover=True)
+                if settings.fund_action_graph_enabled:
+                    await run_in_threadpool(recover_fund_workflows, app.state)
                 app.state.chat_ready = True
                 cleanup_task = asyncio.create_task(maintain_compute(app))
             except SQLAlchemyError:
