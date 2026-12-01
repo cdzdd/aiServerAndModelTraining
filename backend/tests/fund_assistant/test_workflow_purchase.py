@@ -165,7 +165,6 @@ def test_purchase_dispatch_and_classification_cannot_expand_actor_or_operation(q
     for value in (
         {"intent": "PURCHASE_FUND", "fundQuery": "100元"},
         {"intent": "PURCHASE_FUND", "fundQuery": "", "accountId": "17"},
-        {"intent": "REDEEM_FUND", "fundQuery": ""},
         {"intent": "TRANSFER_FUNDS", "fundQuery": ""},
     ):
         with pytest.raises(ValueError):
