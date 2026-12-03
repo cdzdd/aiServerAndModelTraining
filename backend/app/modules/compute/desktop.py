@@ -6,7 +6,7 @@ import json
 import os
 import stat
 import sys
-from contextlib import aclosing, contextmanager
+from contextlib import aclosing, contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -191,7 +191,8 @@ class _JobTrace:
             "chunks": min(8192, self.chunks),
             "characters": min(32768, self.characters),
         }
-        print(json.dumps({"event": "compute_trace", **entry}), flush=True)
+        with suppress(OSError, ValueError):
+            print(json.dumps({"event": "compute_trace", **entry}), flush=True)
         return entry
 
     def emit(self, stage):

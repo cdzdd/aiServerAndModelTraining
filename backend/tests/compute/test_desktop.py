@@ -455,7 +455,21 @@ async def test_unknown_cli_credential_argument_is_never_repeated(module):
     assert TOKEN.encode() not in process.stdout + process.stderr
 
 
-async def test_desktop_reports_only_counters_and_survives_trace_failure(desktop, capsys):
+@pytest.mark.parametrize("closed_log", [False, True])
+async def test_desktop_reports_only_counters_and_survives_trace_failure(
+    desktop, capsys, monkeypatch, closed_log
+):
+    def unavailable_log(*args, **kwargs):
+        raise OSError("local log unavailable")
+
+    if closed_log:
+        monkeypatch.setattr(
+            importlib.import_module("app.modules.compute.desktop"),
+            "print",
+            unavailable_log,
+            raising=False,
+        )
+
     def cloud_reply(path, body):
         if path.endswith("/claim"):
             return response(claim(trace=True))
@@ -482,5 +496,6 @@ async def test_desktop_reports_only_counters_and_survives_trace_failure(desktop,
         for point in traces + finished["trace"]
     )
     out = capsys.readouterr().out
-    assert "first_chunk" in out and "submitting" in out
+    if not closed_log:
+        assert "first_chunk" in out and "submitting" in out
     assert TOKEN not in out and "private model response" not in out

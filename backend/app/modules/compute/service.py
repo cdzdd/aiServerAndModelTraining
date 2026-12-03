@@ -321,7 +321,7 @@ def trace_target(db, worker, job_id: UUID, lease_token: str, *, now) -> UUID:
     return job.assistant_message_id
 
 
-def submit_result(db, worker, job_id, lease_token, result: dict, *, now) -> None:
+def submit_result(db, worker, job_id, lease_token, result: dict, *, now) -> UUID | None:
     schema = FailureResult if isinstance(result, dict) and "error_code" in result else SuccessResult
     data = _validated(schema, result)
     digest = hashlib.sha256(bounded_json(data)).hexdigest()
