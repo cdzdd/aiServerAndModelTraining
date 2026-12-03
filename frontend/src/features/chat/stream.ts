@@ -7,15 +7,36 @@ export interface Citation {
 }
 export const progressStages = ['preparing','rewriting','retrieving','queued','generating','validating'] as const
 export type ProgressStage = typeof progressStages[number]
+const computeTraceStages = ['claimed','requesting','first_chunk','decoding','completed','submitting'] as const
+export type ComputeTraceStage = typeof computeTraceStages[number]
+export type ComputeTraceEvent = {
+  type:'compute_trace';stage:ComputeTraceStage;elapsed_ms:number;chunks:number;characters:number
+}
+export type RuntimeLogEvent = {type:'progress';stage:ProgressStage}|ComputeTraceEvent
+export type RuntimeLogEntry = RuntimeLogEvent & {id:number}
 export type ChatEvent =
   | {type:'meta';user_message_id:string;assistant_message_id:string}
-  | {type:'progress';stage:ProgressStage}
+  | RuntimeLogEvent
   | {type:'delta';text:string}
   | {type:'citations';items:Citation[]}
   | {type:'done';answer_status:'answered'|'clarify'|'no_answer';evidence_level:'sufficient'|'limited'|'none';intent:'knowledge'|'complaint'|'handoff'|'other';usage?:{prompt_tokens?:number|null;completion_tokens?:number|null;total_tokens?:number|null}|null}
   | {type:'error';code:string;message:string}
 
 const protocolError=()=>new ApiError(0,'STREAM_PROTOCOL','回答流中断，请刷新历史后重试。')
+function traceInteger(value:unknown,max:number):value is number {
+  return typeof value==='number' && Number.isInteger(value) && value>=0 && value<=max
+}
+
+function decodeComputeTrace(input:string):ComputeTraceEvent|undefined {
+  let value:unknown
+  try {value=JSON.parse(input)} catch {return}
+  if(!value || typeof value!=='object' || Array.isArray(value) || Object.keys(value).length!==4) return
+  const {stage,elapsed_ms,chunks,characters}=value as Record<string,unknown>
+  const knownStage=computeTraceStages.find(item=>item===stage)
+  if(!knownStage || !traceInteger(elapsed_ms,120000) || !traceInteger(chunks,8192) || !traceInteger(characters,32768)) return
+  return {type:'compute_trace',stage:knownStage,elapsed_ms,chunks,characters}
+}
+
 export async function* decodeChatEvents(chunks:AsyncIterable<Uint8Array>):AsyncGenerator<ChatEvent> {
   const decoder=new TextDecoder('utf-8',{fatal:true})
   let buffer='',name='',data:string[]=[],seenMeta=false,terminal=false
@@ -24,10 +45,12 @@ export async function* decodeChatEvents(chunks:AsyncIterable<Uint8Array>):AsyncG
       if(!name && !data.length) return
       const type=name
       name=''
-      let payload:Record<string,unknown>
-      try {payload=JSON.parse(data.join('\n')) as Record<string,unknown>}
-      catch {throw protocolError()}
+      const frame=data.join('\n')
       data=[]
+      if(type==='compute_trace' && seenMeta && !terminal) return decodeComputeTrace(frame)
+      let payload:Record<string,unknown>
+      try {payload=JSON.parse(frame) as Record<string,unknown>}
+      catch {throw protocolError()}
       if(terminal || !payload || typeof payload!=='object' || Array.isArray(payload)) throw protocolError()
       if(type==='meta') {
         if(seenMeta || typeof payload.user_message_id!=='string' || typeof payload.assistant_message_id!=='string') throw protocolError()

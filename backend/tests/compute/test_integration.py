@@ -367,3 +367,49 @@ def test_shutdown_waits_for_inflight_cleanup_transaction(
     releaser.join()
     assert completed.wait(3)
     assert complete_at_shutdown
+
+
+def test_only_opted_in_chat_receives_its_live_trace(migrated_engine, compute_api):
+    from app.modules.compute.trace import publish_trace, trace_watched
+
+    context = compute_api[0]
+    factory = sessionmaker(bind=migrated_engine, expire_on_commit=False)
+    entered = set()
+    keys = []
+
+    class TraceRAG:
+        async def stream_answer(self, actor, kb_ids, question, history):
+            key = context.generation_scope.get().assistant_message_id
+            entered.add(key)
+            while len(entered) < 2:
+                await asyncio.sleep(0)
+            publish_trace(
+                key,
+                {
+                    "stage": "decoding",
+                    "elapsed_ms": 300,
+                    "chunks": keys.index(key) + 1,
+                    "characters": 17,
+                },
+            )
+            for event in reply():
+                yield event
+
+    streams = [generation(factory, rag=TraceRAG(), now=datetime.now(UTC))[0] for _ in range(2)]
+    keys.extend(stream.reservation.assistant_message_id for stream in streams)
+    streams[0].compute_trace = True
+    streams[1].progress = True
+
+    async def consume(stream):
+        return [event async for event in stream.events()]
+
+    async def run():
+        return await asyncio.gather(*(consume(stream) for stream in streams))
+
+    with_trace, without_trace = asyncio.run(run())
+    updates = [event for event in with_trace if "event: compute_trace" in event]
+    assert len(updates) == 1 and '"chunks": 1' in updates[0]
+    assert not any("event: compute_trace" in event for event in without_trace)
+    assert "event: done" in with_trace[-1] and "event: done" in without_trace[-1]
+    assert with_trace.index(updates[0]) < len(with_trace) - 1
+    assert not any(trace_watched(key) for key in keys)

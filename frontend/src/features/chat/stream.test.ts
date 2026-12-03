@@ -40,6 +40,26 @@ it('accepts only known progress stages after meta without exposing extra payload
   await expect(collect([encoder.encode(updates+done)])).rejects.toThrow()
 })
 
+it('accepts bounded desktop trace events and ignores malformed optional telemetry',async()=>{
+  const sample={stage:'decoding',elapsed_ms:184,chunks:7,characters:23}
+  const trace=(value:unknown)=>'event: compute_trace\ndata: '+JSON.stringify(value)+'\n\n'
+  const invalid=[
+    {...sample,text:'未经核对的文本'},
+    {...sample,stage:'unknown'},
+    {...sample,elapsed_ms:120001},
+    {...sample,chunks:8193},
+    {...sample,chunks:1.25},
+    {...sample,characters:-1},
+    {...sample,characters:32769},
+    {...sample,characters:'23'},
+  ]
+  const frames=trace(sample)+invalid.map(trace).join('')+'event: compute_trace\ndata: invalid\n\n'
+  const events=await collect([encoder.encode(meta+frames+done)])
+  expect(events).toHaveLength(3)
+  expect(events[1]).toEqual({type:'compute_trace',...sample})
+  expect(events[2]?.type).toBe('done')
+})
+
 it('rejects missing meta, unknown event, duplicate done, and incomplete EOF',async()=>{
   await expect(collect([encoder.encode('event: delta\ndata: {"text":"x"}\n\n'+done)])).rejects.toThrow()
   await expect(collect([encoder.encode(meta+'event: surprise\ndata: {}\n\n'+done)])).rejects.toThrow()

@@ -31,7 +31,7 @@ def failure(code="GENERATION_FAILED"):
 
 
 class GenerationStream:
-    def __init__(self, request, reservation, *, progress=False):
+    def __init__(self, request, reservation, *, progress=False, compute_trace=False):
         self.request = request
         self.reservation = reservation
         self.state = request.app.state
@@ -40,6 +40,7 @@ class GenerationStream:
         self.finished = False
         self.started = time.monotonic()
         self.progress = progress
+        self.compute_trace = compute_trace
 
     def _current(self):
         with self.state.session_factory() as db:
@@ -108,7 +109,12 @@ class GenerationStream:
                 self.reservation.question,
                 self.reservation.history,
             )
-            tracked = stream_with_progress(result) if self.progress else result
+            trace_key = self.reservation.assistant_message_id if self.compute_trace else None
+            tracked = (
+                stream_with_progress(result, trace_key=trace_key)
+                if self.progress or trace_key
+                else result
+            )
             async with aclosing(tracked):
                 async for event in tracked:
                     if not await run_in_threadpool(self._current):
@@ -117,8 +123,8 @@ class GenerationStream:
                         )
                         yield failure("AUTHORITY_CHANGED")
                         return
-                    if event.type == "progress":
-                        yield encode_event("progress", event.payload)
+                    if event.type in {"progress", "compute_trace"}:
+                        yield encode_event(event.type, event.payload)
                         continue
                     elif event.type == "delta":
                         if citations_bound:

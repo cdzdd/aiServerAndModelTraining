@@ -6,7 +6,7 @@ import json
 import os
 import stat
 import sys
-from contextlib import aclosing, contextmanager
+from contextlib import aclosing, contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -146,6 +146,7 @@ class _Claim(BaseModel):
     lease_token: str = Field(min_length=1, max_length=512, repr=False)
     deadline: str
     payload: _Payload
+    trace: bool = False
 
 
 async def _request(client, path, body, *, status=204):
@@ -166,9 +167,74 @@ async def _request(client, path, body, *, status=204):
         raise NodeError("NODE_CLOUD_ERROR") from None
 
 
-async def _generate(provider, payload):
+class _JobTrace:
+    """Bounded best-effort display of the same events emitted by the local CLI."""
+
+    def __init__(self, client, base, lease_token):
+        self.client = client
+        self.path = base + "/trace"
+        self.lease_token = lease_token
+        self.clock = asyncio.get_running_loop().time
+        self.started = self.clock()
+        self.last_sample = self.started
+        self.queue = asyncio.Queue(maxsize=8)
+        self.chunks = 0
+        self.characters = 0
+        self.completed = None
+        self.stopped = False
+
+    def point(self, stage):
+        self.last_sample = self.clock()
+        entry = {
+            "stage": stage,
+            "elapsed_ms": min(120000, int((self.last_sample - self.started) * 1000)),
+            "chunks": min(8192, self.chunks),
+            "characters": min(32768, self.characters),
+        }
+        with suppress(OSError, ValueError):
+            print(json.dumps({"event": "compute_trace", **entry}), flush=True)
+        return entry
+
+    def emit(self, stage):
+        entry = self.point(stage)
+        if self.queue.full():
+            self.queue.get_nowait()
+        self.queue.put_nowait(entry)
+
+    def read_chunk(self, text):
+        self.chunks += 1
+        self.characters += len(text)
+        if self.chunks == 1:
+            self.emit("first_chunk")
+        elif self.clock() - self.last_sample >= 0.2:
+            self.emit("decoding")
+
+    async def send(self):
+        while not self.stopped:
+            entry = await self.queue.get()
+            if entry is None:
+                return
+            try:
+                async with asyncio.timeout(0.75):
+                    await _request(
+                        self.client, self.path, {"lease_token": self.lease_token, "trace": entry}
+                    )
+            except (TimeoutError, NodeError):
+                # The display never controls lease renewal or model completion.
+                continue
+
+    def stop(self):
+        # Also wake a waiter if an in-flight HTTP operation consumed task cancellation.
+        self.stopped = True
+        if not self.queue.full():
+            self.queue.put_nowait(None)
+
+
+async def _generate(provider, payload, trace=None):
     text = ""
     try:
+        if trace:
+            trace.emit("requesting")
         async with aclosing(
             provider.stream(
                 payload.messages, max_tokens=payload.max_tokens, temperature=payload.temperature
@@ -176,9 +242,13 @@ async def _generate(provider, payload):
         ) as stream:
             async for delta in stream:
                 text += delta.text
+                if trace and delta.text:
+                    trace.read_chunk(delta.text)
                 if len(text) > 8192:
                     raise ProviderError("PROVIDER_PROTOCOL_ERROR")
                 if delta.finish_reason:
+                    if trace:
+                        trace.completed = trace.point("completed")
                     return {
                         "model_id": payload.model_id,
                         "text": text,
@@ -211,7 +281,12 @@ async def _execute(client, provider, job, claimed_at):
 
     if min(deadline, lease_until) <= loop.time():
         raise NodeError("NODE_DEADLINE_OR_LEASE_EXPIRED")
-    generation = asyncio.create_task(_generate(provider, job.payload))
+    trace = _JobTrace(client, base, job.lease_token) if job.trace else None
+    forward = None
+    if trace:
+        trace.emit("claimed")
+        forward = asyncio.create_task(trace.send())
+    generation = asyncio.create_task(_generate(provider, job.payload, trace))
     pulse = asyncio.create_task(heartbeat())
     try:
         done, _ = await asyncio.wait((generation, pulse), return_when=asyncio.FIRST_COMPLETED)
@@ -222,15 +297,17 @@ async def _execute(client, provider, job, claimed_at):
         await asyncio.gather(pulse, return_exceptions=True)
         if not pulse.cancelled():
             await pulse
+        body = {"lease_token": job.lease_token, "result": result}
+        if trace:
+            body["trace"] = [
+                point for point in (trace.completed, trace.point("submitting")) if point
+            ]
         try:
             async with asyncio.timeout_at(min(deadline, lease_until)):
                 await _request(
                     client,
                     base + "/result",
-                    {
-                        "lease_token": job.lease_token,
-                        "result": result,
-                    },
+                    body,
                 )
         except TimeoutError:
             raise NodeError("NODE_DEADLINE_OR_LEASE_EXPIRED") from None
@@ -238,9 +315,13 @@ async def _execute(client, provider, job, claimed_at):
             # Closing a failed stream is not evidence that the GPU has stopped.
             raise NodeError("NODE_GENERATION_FAILED")
     finally:
-        for task in (generation, pulse):
+        tasks = [generation, pulse]
+        if forward is not None:
+            trace.stop()
+            tasks.append(forward)
+        for task in tasks:
             task.cancel()
-        await asyncio.gather(generation, pulse, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def run_node(config: DesktopConfig, *, once=False):
@@ -269,6 +350,7 @@ async def run_node(config: DesktopConfig, *, once=False):
             "Content-Type": "application/json",
             "Accept-Encoding": "identity",
             "Cache-Control": "no-store",
+            "X-QA-Compute-Trace": "1",
         },
     ) as client:
         while True:

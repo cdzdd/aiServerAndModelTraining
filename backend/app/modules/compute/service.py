@@ -19,6 +19,7 @@ from app.modules.chat.models import Conversation, Message
 from app.modules.compute.context import GenerationScope
 from app.modules.compute.models import ComputeJob, ComputeWorker
 from app.modules.compute.schemas import FailureResult, Payload, SuccessResult, bounded_json
+from app.modules.compute.trace import trace_watched
 
 QUEUE_CAPACITY = 16
 MAX_METADATA_ROWS = 10000
@@ -239,7 +240,7 @@ def cleanup(db, *, now, recover=False) -> None:
     db.execute(delete(ComputeJob).where(ComputeJob.created_at < _time(now) - timedelta(hours=24)))
 
 
-def claim(db, worker, *, now) -> dict | None:
+def claim(db, worker, *, now, trace_capable=False) -> dict | None:
     _lock(db)
     cleanup(db, now=now)
     worker = _worker(db, worker.id)
@@ -273,12 +274,15 @@ def claim(db, worker, *, now) -> dict | None:
         min(checked_at + timedelta(seconds=15), job.deadline),
     )
     db.flush()
-    return {
+    claimed = {
         "job_id": str(job.id),
         "lease_token": raw_lease,
         "deadline": job.deadline.isoformat(),
         "payload": job.payload,
     }
+    if trace_capable and trace_watched(job.assistant_message_id):
+        claimed["trace"] = True
+    return claimed
 
 
 def _running(db, worker, job_id, lease_token, now):
@@ -311,7 +315,13 @@ def heartbeat(db, worker, job_id: UUID, lease_token: str, *, now) -> None:
     db.flush()
 
 
-def submit_result(db, worker, job_id, lease_token, result: dict, *, now) -> None:
+def trace_target(db, worker, job_id: UUID, lease_token: str, *, now) -> UUID:
+    _lock(db)
+    job, _ = _running(db, worker, job_id, lease_token, now)
+    return job.assistant_message_id
+
+
+def submit_result(db, worker, job_id, lease_token, result: dict, *, now) -> UUID | None:
     schema = FailureResult if isinstance(result, dict) and "error_code" in result else SuccessResult
     data = _validated(schema, result)
     digest = hashlib.sha256(bounded_json(data)).hexdigest()
@@ -339,6 +349,7 @@ def submit_result(db, worker, job_id, lease_token, result: dict, *, now) -> None
     else:
         job.status, job.result, job.finished_at = "succeeded", data, checked_at
     db.flush()
+    return job.assistant_message_id
 
 
 def take_result(db, job_id, scope, *, now) -> dict | None:
