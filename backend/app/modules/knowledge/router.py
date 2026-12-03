@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.modules.auth.permissions import require_roles
 from app.modules.auth.schemas import Actor
 from app.modules.auth.service import current_actor
-from app.modules.knowledge import service
+from app.modules.knowledge import search, service
 from app.modules.knowledge.models import KnowledgeBase
 from app.modules.knowledge.permissions import require_read
 from app.modules.knowledge.schemas import (
@@ -38,6 +38,17 @@ def admin_actor(actor: CurrentActor):
 
 
 Admin = Annotated[Actor, Depends(admin_actor)]
+
+
+@router.get("/knowledge-search", response_model=search.SearchPage)
+def search_knowledge(
+    db: Database,
+    actor: CurrentActor,
+    q: Annotated[str, Query(min_length=1, max_length=80)],
+    page: Annotated[int, Query(ge=1, le=500)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 20,
+):
+    return search.search(db, actor, q, page, page_size)
 
 
 @router.get("/knowledge-bases", response_model=KnowledgePage)

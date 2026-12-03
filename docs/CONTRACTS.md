@@ -347,3 +347,11 @@ GET /api/v1/model/status 要求有效登录并返回no-store，响应为
 `{stage}`只含preparing、rewriting、retrieving、queued、generating或validating之一，不包含模型原文、资料或身份数据。未申请进度的旧客户端仍使用原meta/delta/citations/done/error序列。正文在引用及权限复核完成后展示，不按token伪造实时输出。
 
 失败消息继续持久化error_code，前端仅将已知代码映射到安全中文说明；未知旧错误使用通用提示。重试由本人在bot会话主动发起，原问题必须来自当前已加载历史，使用新请求UUID，不自动重放。
+
+### 028 知识搜索与实时计算日志
+
+`GET /api/v1/knowledge-search?q=...&page=1&page_size=20` 需要登录。所有空格分隔关键词均须在同一条库、FAQ 或文档命中，不区分拉丁字母大小写，`%` 和 `_` 作为普通字符。只查询可读且已启用的库、已索引的当前 FAQ 和文档当前生效版本，返回命中类别、所属库、标题、原文摘要及分页。搜索不调用模型。
+
+问答流仅在新浏览器带 `compute_trace=true` 时订阅自己的运行日志。支持此能力的台式机在领取请求添加 `X-QA-Compute-Trace: 1`，收到 `job.trace=true` 后才上报。`POST /internal/compute/{job_id}/trace` 接收 `lease_token` 与单个 `trace`。结果提交允许带最多两条结尾 `trace`。所有入口仍验机器凭据、任务归属、租约及现场授权。日志不写入任务、消息表或后台日志库。
+
+SSE `compute_trace` 仅包含 `{stage,elapsed_ms,chunks,characters}`。阶段固定为 `claimed|requesting|first_chunk|decoding|completed|submitting`；毫秒、非空片段数和字符数分别限制于 120000、8192 和 32768。生成过程中至多约每 200ms 送一次解码统计。遥测只展示实际状态和统计，不中断或延长原模型执行，引用复核前不输出模型正文。服务器按本轮短时缓存转送，浏览器最多保留最近 40 条。未订阅的客户端和旧台式机不变更原交易数据。

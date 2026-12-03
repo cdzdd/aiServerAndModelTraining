@@ -62,6 +62,7 @@ it('displays an offline model status without disabling human support or discardi
   await wrapper.get('button[aria-label="刷新模型状态"]').trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('本地模型未连接')
+  expect(wrapper.get('[aria-label="台式机运行日志"]').text()).toContain('台式机未连接')
   expect(wrapper.findAll('button').find(button=>button.text()==='申请人工客服')!.attributes('disabled')).toBeUndefined()
   vi.mocked(api.streamQuestion).mockImplementation(()=>(async function*(){throw new ApiError(503,'MODEL_OFFLINE','本地模型未连接');yield new Uint8Array()})())
   await wrapper.get('textarea[aria-label="消息内容"]').setValue('需要查询借阅规则')
@@ -69,6 +70,59 @@ it('displays an offline model status without disabling human support or discardi
   await flushPromises()
   expect(wrapper.get('textarea').element.value).toBe('需要查询借阅规则')
   expect(api.streamQuestion).toHaveBeenCalledTimes(1)
+})
+
+it('shows server and desktop activity while the answer stream is still running',async()=>{
+  const encoder=new TextEncoder()
+  let finish!:()=>void
+  vi.mocked(api.streamQuestion).mockImplementation(()=>(async function*(){
+    yield encoder.encode('event: meta\ndata: {"user_message_id":"u","assistant_message_id":"a"}\n\nevent: progress\ndata: {"stage":"retrieving"}\n\nevent: compute_trace\ndata: {"stage":"first_chunk","elapsed_ms":212,"chunks":1,"characters":3}\n\n')
+    await new Promise<void>(resolve=>{finish=resolve})
+    vi.mocked(api.listMessages).mockResolvedValue(page([message]))
+    yield encoder.encode('event: compute_trace\ndata: {"stage":"completed","elapsed_ms":302,"chunks":8,"characters":32}\n\nevent: delta\ndata: {"text":"安全答案"}\n\nevent: done\ndata: {"answer_status":"answered","evidence_level":"sufficient","intent":"knowledge"}\n\n')
+  })())
+  const wrapper=await mountPage()
+  const panel=wrapper.get('[aria-label="台式机运行日志"]')
+  await wrapper.get('textarea').setValue('借阅规则')
+  await wrapper.get('form.composer').trigger('submit')
+  await flushPromises()
+  expect(panel.text()).toContain('云端')
+  expect(panel.text()).toContain('正在查找资料')
+  expect(panel.text()).toContain('收到首个片段')
+  expect(panel.text()).toContain('212 ms')
+  expect(panel.text()).not.toContain('推理完成')
+  finish()
+  await flushPromises()
+  expect(panel.text()).toContain('推理完成')
+  expect(panel.text()).toContain('32 字符')
+  expect(panel.text()).not.toContain('安全答案')
+  expect(wrapper.get('.message-list').text()).toContain('安全答案')
+})
+
+it('caps the trace to the latest forty events and clears it on resend and conversation switch',async()=>{
+  const encoder=new TextEncoder()
+  const meta='event: meta\ndata: {"user_message_id":"u","assistant_message_id":"a"}\n\n'
+  const done='event: done\ndata: {"answer_status":"no_answer","evidence_level":"none","intent":"knowledge"}\n\n'
+  const traces=Array.from({length:45},(_,index)=>{
+    return 'event: compute_trace\ndata: '+JSON.stringify({stage:'decoding',elapsed_ms:100+index,chunks:index+1,characters:index+7})+'\n\n'
+  }).join('')
+  vi.mocked(api.streamQuestion)
+    .mockImplementationOnce(()=>(async function*(){yield encoder.encode(meta+traces+done)})())
+    .mockImplementationOnce(()=>(async function*(){yield encoder.encode(meta+done)})())
+    .mockImplementationOnce(()=>(async function*(){yield encoder.encode(meta+traces+done)})())
+  const wrapper=await mountPage()
+  const panel=wrapper.get('[aria-label="台式机运行日志"]')
+  for(const question of ['借阅规则','续借规则','归还规则']) {
+    await wrapper.get('textarea').setValue(question)
+    await wrapper.get('form.composer').trigger('submit')
+    await flushPromises()
+    expect(panel.findAll('li')).toHaveLength(question==='续借规则'?0:40)
+  }
+  expect(panel.text()).not.toContain('100 ms')
+  expect(panel.text()).toContain('144 ms')
+  await wrapper.vm.$router.push('/chat/another')
+  await flushPromises()
+  expect(panel.findAll('li')).toHaveLength(0)
 })
 
 it('shows progress until a terminal event and preserves the persisted failure explanation',async()=>{

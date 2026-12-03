@@ -52,8 +52,20 @@ class HeartbeatInput(StrictModel):
     lease_token: str = Field(min_length=1, max_length=128)
 
 
+class TracePoint(StrictModel):
+    stage: Literal["claimed", "requesting", "first_chunk", "decoding", "completed", "submitting"]
+    elapsed_ms: int = Field(ge=0, le=120000)
+    chunks: int = Field(ge=0, le=8192)
+    characters: int = Field(ge=0, le=32768)
+
+
+class TraceInput(HeartbeatInput):
+    trace: TracePoint
+
+
 class ResultInput(HeartbeatInput):
     result: SuccessResult | FailureResult
+    trace: list[TracePoint] = Field(default_factory=list, max_length=2)
 
 
 def bounded_json(value: dict) -> bytes:

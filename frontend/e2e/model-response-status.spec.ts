@@ -23,16 +23,20 @@ test('shows model progress, preserves a failed question and reloads its safe his
   await page.addInitScript(()=>{
     const originalFetch=window.fetch.bind(window)
     const encoder=new TextEncoder()
-    const fixture=window as unknown as {finishModelFailure?:()=>void;modelRequests:number}
+    const fixture=window as unknown as {finishModelFailure?:()=>void;emitModelTrace?:()=>void;modelRequests:number}
     fixture.modelRequests=0
     window.fetch=async(input,init)=>{
       const path=typeof input==='string'?input:input instanceof Request?input.url:input.href
       const url=new URL(path,window.location.href)
       if(!url.pathname.endsWith('/messages/stream')) return originalFetch(input,init)
       if(url.searchParams.get('progress')!=='true') throw new Error('Progress capability must be requested explicitly')
+      if(url.searchParams.get('compute_trace')!=='true') throw new Error('Desktop trace capability must be requested explicitly')
       fixture.modelRequests++
       return new Response(new ReadableStream({start(controller){
         controller.enqueue(encoder.encode('event: meta\ndata: {"user_message_id":"u","assistant_message_id":"a"}\n\nevent: progress\ndata: {"stage":"queued"}\n\n'))
+        fixture.emitModelTrace=()=>{
+          controller.enqueue(encoder.encode('event: compute_trace\ndata: {"stage":"decoding","elapsed_ms":287,"chunks":8,"characters":32}\n\n'))
+        }
         fixture.finishModelFailure=()=>{
           controller.enqueue(encoder.encode('event: error\ndata: {"code":"MODEL_OFFLINE","message":"本地模型未连接"}\n\n'))
           controller.close()
@@ -41,9 +45,18 @@ test('shows model progress, preserves a failed question and reloads its safe his
     }
   })
   await page.goto('/chat/c')
+  const log=page.getByLabel('台式机运行日志',{exact:true})
+  const chat=page.getByLabel('当前会话',{exact:true})
+  expect((await log.boundingBox())!.x).toBeGreaterThan((await chat.boundingBox())!.x)
   await page.getByRole('textbox',{name:'消息内容'}).fill(question.content)
   await page.getByRole('button',{name:'发送问题',exact:true}).click()
   await expect(page.getByLabel('消息历史').getByText('正在排队等待模型…')).toBeVisible()
+  await expect(log.getByText('云端',{exact:true})).toBeVisible()
+  await expect(log.getByText('正在解码',{exact:true})).toHaveCount(0)
+  await page.evaluate(()=>{(window as unknown as {emitModelTrace:()=>void}).emitModelTrace()})
+  await expect(log.getByText('正在解码',{exact:true})).toBeVisible()
+  await expect(log.getByText('287 ms',{exact:true})).toBeVisible()
+  await expect(log.getByText('32 字符',{exact:true})).toBeVisible()
   failed=true
   await page.evaluate(()=>{(window as unknown as {finishModelFailure:()=>void}).finishModelFailure()})
   await expect(page.getByLabel('消息历史')).toContainText('本地模型未连接')
@@ -51,9 +64,14 @@ test('shows model progress, preserves a failed question and reloads its safe his
   await expect(page.getByRole('button',{name:'申请人工客服',exact:true})).toBeEnabled()
   expect(await page.evaluate(()=>(window as unknown as {modelRequests:number}).modelRequests)).toBe(1)
   await page.reload()
+  await expect(log.getByText('287 ms',{exact:true})).toHaveCount(0)
   await expect(page.getByLabel('消息历史')).toContainText('本地模型未连接')
   await expect(page.getByRole('button',{name:'重试这条提问',exact:true})).toBeVisible()
   expect(await page.evaluate(()=>(window as unknown as {modelRequests:number}).modelRequests)).toBe(0)
   await page.setViewportSize({width:390,height:844})
+  await page.reload()
+  await expect(log.locator('details')).not.toHaveAttribute('open','')
+  await log.locator('summary').click()
+  await expect(log.getByText('台式机未连接。',{exact:true})).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
 })

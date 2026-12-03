@@ -172,6 +172,7 @@ async def stream_message(
     request: Request,
     actor: CurrentActor,
     progress: bool = Query(default=False),
+    compute_trace: bool = Query(default=False),
 ):
     require_ready(request)
 
@@ -223,5 +224,7 @@ async def stream_message(
         state.chat_runtime.release(conversation_id, slot)
         raise
     return ChatStreamingResponse(
-        GenerationStream(request, reservation, progress=progress), state.chat_runtime, slot
+        GenerationStream(request, reservation, progress=progress, compute_trace=compute_trace),
+        state.chat_runtime,
+        slot,
     )

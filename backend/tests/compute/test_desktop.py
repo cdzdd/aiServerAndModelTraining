@@ -453,3 +453,34 @@ async def test_unknown_cli_credential_argument_is_never_repeated(module):
     )
     assert process.returncode == 2
     assert TOKEN.encode() not in process.stdout + process.stderr
+
+
+async def test_desktop_reports_only_counters_and_survives_trace_failure(desktop, capsys):
+    def cloud_reply(path, body):
+        if path.endswith("/claim"):
+            return response(claim(trace=True))
+        if path.endswith("/trace"):
+            return response({}, status=503)
+        assert path.endswith("/result")
+        return 204, b"", False
+
+    async with (
+        server(cloud_reply) as (cloud, requests, _),
+        server(lambda *_: (200, frame("private model response"), False)) as (model, _, _),
+    ):
+        await asyncio.wait_for(
+            desktop.run_node(config(desktop, cloud, model), once=True), timeout=5
+        )
+    assert requests[0][1]["X-QA-Compute-Trace"] == "1"
+    traces = [body["trace"] for path, _, body in requests if path.endswith("/trace")]
+    assert traces
+    (finished,) = [body for path, _, body in requests if path.endswith("/result")]
+    assert [point["stage"] for point in finished["trace"]] == ["completed", "submitting"]
+    assert finished["trace"][0]["characters"] == len("private model response")
+    assert all(
+        set(point) == {"stage", "elapsed_ms", "chunks", "characters"}
+        for point in traces + finished["trace"]
+    )
+    out = capsys.readouterr().out
+    assert "first_chunk" in out and "submitting" in out
+    assert TOKEN not in out and "private model response" not in out

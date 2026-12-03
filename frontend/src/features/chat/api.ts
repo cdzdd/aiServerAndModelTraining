@@ -24,5 +24,5 @@ export const getConversation=(id:string)=>session.api.request<ConversationView>(
 export const deleteConversation=(id:string)=>session.api.request<void>(conversationPath(id),{method:'DELETE'})
 export const listMessages=(id:string,page=1)=>session.api.request<Page<MessageView>>(conversationPath(id)+'/messages?page='+page)
 export const postText=(id:string,content:string,key:string)=>session.api.request<MessageView>(conversationPath(id)+'/messages',{method:'POST',body:{content,client_message_id:key}})
-export const streamQuestion=(id:string,content:string,key:string,signal:AbortSignal)=>session.api.stream(conversationPath(id)+'/messages/stream?progress=true',{content,client_message_id:key},signal)
+export const streamQuestion=(id:string,content:string,key:string,signal:AbortSignal)=>session.api.stream(conversationPath(id)+'/messages/stream?progress=true&compute_trace=true',{content,client_message_id:key},signal)
 export const downloadCitation=(citation:Citation)=>session.api.download('/documents/'+encodeURIComponent(citation.source_id)+'/download')

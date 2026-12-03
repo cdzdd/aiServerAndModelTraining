@@ -349,3 +349,49 @@ def test_live_machine_clock_is_sampled_after_contention(api, lock_kind, operatio
             assert response.json() == {"job": None}
         else:
             assert response.status_code == 409
+
+
+def test_negotiated_trace_requires_the_current_lease_and_subscriber(api):
+    from sqlalchemy import select
+
+    from app.modules.compute.models import ComputeJob
+    from app.modules.compute.trace import watch_trace
+
+    app, factory, _, token = api
+    with factory() as db:
+        assistant_id = db.scalar(select(ComputeJob.assistant_message_id))
+    events = []
+    headers = {"Authorization": "Bearer " + token, "X-QA-Compute-Trace": "1"}
+    frame = {"stage": "decoding", "elapsed_ms": 220, "chunks": 4, "characters": 9}
+    with watch_trace(assistant_id, events.append), TestClient(app) as client:
+        claim = client.post("/internal/compute/claim", headers=headers, json={}).json()["job"]
+        assert claim["trace"] is True
+        path = f"/internal/compute/{claim['job_id']}"
+        body = {"lease_token": claim["lease_token"], "trace": frame}
+        assert client.post(path + "/trace", json=body).status_code == 401
+        assert (
+            client.post(
+                path + "/trace", headers=headers, json=body | {"lease_token": "wrong"}
+            ).status_code
+            == 409
+        )
+        assert (
+            client.post(
+                path + "/trace", headers=headers, json=body | {"trace": frame | {"text": "secret"}}
+            ).status_code
+            == 422
+        )
+        assert events == []
+        assert client.post(path + "/trace", headers=headers, json=body).status_code == 204
+        final = frame | {"stage": "submitting"}
+        assert (
+            client.post(
+                path + "/result",
+                headers=headers,
+                json={"lease_token": body["lease_token"], "result": result(), "trace": [final]},
+            ).status_code
+            == 204
+        )
+        assert events == [frame, final]
+        assert client.post(path + "/trace", headers=headers, json=body).status_code == 409
+    assert events == [frame, final]

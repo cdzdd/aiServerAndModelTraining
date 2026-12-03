@@ -5,11 +5,12 @@ import { ElButton } from 'element-plus'
 import { session } from '../auth/session'
 import { ApiError, errorMessage } from '../../shared/api/errors'
 import { createConversation, deleteConversation, getConversation, getModelStatus, listAvailableKnowledge, listConversations, listMessages, postText, streamQuestion, type ConversationView, type MessageView, type ModelStatus } from './api'
-import { decodeChatEvents, type Citation, type ProgressStage } from './stream'
+import { decodeChatEvents, type Citation, type ProgressStage, type RuntimeLogEntry, type RuntimeLogEvent } from './stream'
 import { requestHandoff } from '../handoff/api'
 import ConversationList from './ConversationList.vue'
 import MessageList from './MessageList.vue'
 import CitationPanel from './CitationPanel.vue'
+import RuntimeLog from './RuntimeLog.vue'
 
 const route=useRoute(),router=useRouter()
 const selectedId=computed(()=>typeof route.params.id==='string'?route.params.id:null)
@@ -19,6 +20,9 @@ const error=ref(''),notice=ref(''),draft=ref(''),sending=ref(false),lastFailed=r
 const creating=ref(false),newOpen=ref(false),available=ref<{id:string;name:string}[]>([]),kbPage=ref(1),kbTotal=ref(0),kbLoading=ref(false),selectedKbs=ref<string[]>([])
 const handoffBusy=ref(false)
 const progress=ref<{messageId:string;stage:ProgressStage}|null>(null)
+const runtimeLogs=ref<RuntimeLogEntry[]>([])
+const runtimeRequested=ref(false)
+let runtimeLogId=0
 const modelStatus=ref<ModelStatus|null>(null),modelStatusLoading=ref(false)
 let modelStatusVersion=0
 let listVersion=0,detailVersion=0,knowledgeVersion=0,streamVersion=0,handoffScope=0,instanceActive=true,olderExpanded=false,activeStream:AbortController|null=null,historyTimer:ReturnType<typeof setTimeout>|undefined
@@ -64,7 +68,11 @@ async function retryMessage(messageId:string) {
   if(question) await send(question.content)
 }
 function stop() {activeStream?.abort()}
-function cancelStream() {streamVersion++;stop();activeStream=null;sending.value=false;progress.value=null}
+function clearRuntimeLogs() {runtimeLogs.value=[];runtimeRequested.value=false}
+function appendRuntimeLog(event:RuntimeLogEvent) {
+  runtimeLogs.value=[...runtimeLogs.value.slice(-39),{...event,id:++runtimeLogId}]
+}
+function cancelStream() {streamVersion++;stop();activeStream=null;sending.value=false;progress.value=null;clearRuntimeLogs()}
 async function loadConversations(target=1) {
   const current=++listVersion
   conversationsLoading.value=true
@@ -94,7 +102,7 @@ async function loadSelected(id:string|null) {
       const delay=messages.value.some(value=>value.status==='generating')?2000:item.mode==='queued' || item.mode==='human'?3000:0
       if(delay) historyTimer=setTimeout(()=>{if(selectedId.value===id && session.state.user)void loadSelected(id)},delay)
     }
-  } catch(cause) {if(current===detailVersion) {error.value=errorMessage(cause);if(cause instanceof ApiError && (cause.status===403 || cause.status===404)) {conversation.value=null;messages.value=[];citations.value=null}}}
+  } catch(cause) {if(current===detailVersion) {error.value=errorMessage(cause);if(cause instanceof ApiError && (cause.status===403 || cause.status===404)) {conversation.value=null;messages.value=[];citations.value=null;clearRuntimeLogs()}}}
   finally {if(current===detailVersion)messagesLoading.value=false}
 }
 async function older() {
@@ -158,6 +166,8 @@ async function send(again?:string) {
   let assistantId:string|null=null
   try {
     if(item.mode==='bot') {
+      clearRuntimeLogs()
+      runtimeRequested.value=true
       const controller=new AbortController()
       activeStream=controller
       let done=false
@@ -169,6 +179,9 @@ async function send(again?:string) {
           progress.value={messageId:assistantId,stage:'preparing'}
         } else if(event.type==='progress' && assistantId) {
           progress.value={messageId:assistantId,stage:event.stage}
+          appendRuntimeLog(event)
+        } else if(event.type==='compute_trace' && assistantId) {
+          appendRuntimeLog(event)
         } else if(event.type==='delta' && assistantId) {
           messages.value=messages.value.map(value=>value.id===assistantId?{...value,content:value.content+event.text}:value)
         } else if(event.type==='citations' && assistantId) {
@@ -212,7 +225,7 @@ onUnmounted(()=>{instanceActive=false;handoffScope++;cancelStream();clearTimeout
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <p v-if="notice" role="status" class="success">{{ notice }}</p>
   <div v-if="session.state.user" class="chat-layout">
-    <div>
+    <div class="chat-navigation">
       <ConversationList :items="conversations" :selected-id="selectedId" :user-id="userId" :role="session.state.user.role" :page="conversationPage" :total="conversationTotal" :loading="conversationsLoading" @select="router.push('/chat/'+$event)" @create="openNew" @delete="remove" @page="loadConversations" />
       <section v-if="newOpen" class="panel new-conversation" aria-label="新建会话"><h2>选择知识库</h2><p class="muted">只显示当前可访问的知识库，可跨页选择。</p>
         <p v-if="kbLoading" role="status">正在加载知识库…</p><p v-else-if="!available.length">暂无可用知识库。</p>
@@ -239,12 +252,14 @@ onUnmounted(()=>{instanceActive=false;handoffScope++;cancelStream();clearTimeout
       </template>
       <p v-else class="muted">选择会话，或新建会话开始提问。</p>
     </section>
+    <RuntimeLog :entries="runtimeLogs" :model-status="modelStatus" :active="sending && conversation?.mode==='bot'" :requested="runtimeRequested" />
   </div>
 </template>
 <style scoped>
 .model-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: -6px 0 20px; color: var(--muted); font-size: 12px; }
 .model-status small { flex-basis: 100%; margin: 0; }
-.chat-layout { display: grid; grid-template-columns: minmax(195px, 24%) minmax(0,1fr); align-items: start; gap: clamp(16px,2vw,30px); }
+.chat-layout { display: grid; grid-template-columns: minmax(165px,.68fr) minmax(0,2.1fr) minmax(216px,.92fr); align-items: start; gap: clamp(14px,1.6vw,24px); }
+.chat-layout > .runtime-log { position: sticky; top: 18px; }
 .chat-main { display: flex; flex-direction: column; gap: 15px; min-height: 52vh; min-width: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0; padding: 2px 0 4px clamp(16px,2vw,30px); }
 .chat-main > .muted { margin: 0; }
 .chat-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -257,5 +272,16 @@ onUnmounted(()=>{instanceActive=false;handoffScope++;cancelStream();clearTimeout
 .composer .actions { justify-content: flex-end; margin-top: 6px; }
 .new-conversation { margin-top: 12px; padding: 14px; }
 .new-conversation .checkbox { margin: 9px 0; overflow-wrap: anywhere; }
-@media (max-width:760px) { .chat-layout { grid-template-columns: minmax(0,1fr); } .chat-main { border: 0; padding: 6px 0; } }
+@media (max-width:1159px) {
+  .chat-layout { grid-template-columns: minmax(165px,24%) minmax(0,1fr); }
+  .chat-navigation { grid-row: 1 / span 2; }
+  .chat-layout > .runtime-log { position: static; grid-column: 2; grid-row: 1; }
+  .chat-main { grid-column: 2; grid-row: 2; }
+}
+@media (max-width:760px) {
+  .chat-layout { grid-template-columns: minmax(0,1fr); }
+  .chat-navigation { grid-row: 1; }
+  .chat-layout > .runtime-log { grid-column: 1; grid-row: 2; }
+  .chat-main { grid-column: 1; grid-row: 3; border: 0; padding: 6px 0; }
+}
 </style>
