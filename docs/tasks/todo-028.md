@@ -17,4 +17,13 @@
 
 - 源码 `4cbb49d36808a1a788428ce0410f55282117d430` 已通过独立复核与 `node scripts/dev.mjs check`，包括 1286 后端、44 评测、287 训练工具（2 条原条件跳过）、127 前端、24 浏览器和 9 条部署工具检查。首轮独立测试因未配置 BGE 分词器导致文档浏览器用例失败，补入经核对的只读缓存路径后完整重跑成功。正常与关闭 stdout 情况下，遥测 HTTP 503 均不阻断模型结果。
 - 已核对线上普通用户可从六库下载 10 篇新增资料，逐份摘要一致。冻结运行包 569442482 字节，SHA256 da892c2cdf1f04dedec0491a733aa5072f6086e02c984fbe309fc6fb2eb2ffc7，严格验包和 GitHub 资产摘要核对通过。
-- [业务 PR52](https://github.com/cdzdd/aiServerAndModelTraining/pull/52) 从真实生产基线审阅。运维发布见 [PR48](https://github.com/cdzdd/Ferrari_Server/pull/48)。搜索与实时日志尚未在 ECS 发布，保留 in_review，待运维合并、上线并实际测通。
+- [业务 PR52](https://github.com/cdzdd/aiServerAndModelTraining/pull/52) 从真实生产基线审阅。运维发布见 [PR48](https://github.com/cdzdd/Ferrari_Server/pull/48)。下节记录用户授权后的真实升级与验收。
+
+## 2026-12-03 线上升级与验收
+
+- 用户明确授权合并运维 PR48 和升级本项目。PR48 正常合并到运维 main，合并 SHA `98c1ae5af7afb6a683015799cf61e6d98a1e5a29`。ECS 在北京时间 14:22:36 成功切换到冻结源码 `4cbb49d36808a1a788428ce0410f55282117d430`。
+- 整包直传超时后改用约 449 KB 的差分和已核验的上一版归档重建。ECS 上大小 569442482 字节与完整 SHA256 da892c2cdf1f04dedec0491a733aa5072f6086e02c984fbe309fc6fb2eb2ffc7 一致，并通过现行 `check-artifact`。重建的中间文件已在完整包和业务复验确认后清理。
+- `ops.py deploy knowledge-qa --maintenance-window` 成功，一致备份批次 `20261203T062140966511Z`。保留原数据卷、QA 私有环境、基金容器和内部桥。数据库迁移仍为 `029_fund_business_status`。QA ready、基金 healthz、知识库与问答的公网入口均 200，台式机无认证 claim 为 401。普通用户复验 10 个已索引文档下载摘要均一致。
+- 按运行手册归档原进程收据，原 JSON 与 worker 身份继续使用。新持续节点 doctor 全通过。本地 CLI 与公网问答流均确认 `claimed → requesting → first_chunk → decoding → completed → submitting`，39 个片段、97 字符。云端确认由原 `owner-desktop` 消费，最近活动正常。
+- 公网普通账号对正文关键词「凭条顺 复本」找到《自助还书差异与归还凭证核查》，受限库搜索不可见、直访拒绝。首次脚本预检因分页大小超过 API 上限停止，按实际页面使用的 20 条调整后通过，未在首次预检创建问答。[实测会话](https://qa.ferrarilab.cn/chat/6d31f724-f635-473d-afe7-644316b3170e) 新鲜问答 29.078 秒，答复为提前 15 分钟，引用当前 v2 检查单，历史和流一致。
+- 线上升级与任务实测已通过。业务 PR52 仍以线上基线分支审阅，业务 `origin/main` 尚待整合已发布的 todo-027，因此任务状态保持 `in_review`。
