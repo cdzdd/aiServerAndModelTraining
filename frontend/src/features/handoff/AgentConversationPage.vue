@@ -128,4 +128,13 @@ const formatTime=(value:string)=>timeFormat.format(new Date(value))
 .thread :deep(.message-list){gap:20px}.thread :deep(.message){border:0;background:none;padding:0;max-width:94%}.thread :deep(.message.user){justify-self:end}.thread :deep(.message-heading){justify-content:flex-start;gap:10px;align-items:baseline;flex-direction:row;font-size:12px}.thread :deep(.user .message-heading){justify-content:flex-end}.thread :deep(.message-heading small){color:#777773;font-size:11px}.thread :deep(.message-content){margin:6px 0;font-size:14px;line-height:1.8}.thread :deep(.user .message-content){background:#f3f3f1;border-radius:14px 4px 14px 14px;padding:9px 14px}
 .composer{margin-top:auto;border:1px solid #d4d4d0;border-radius:15px;padding:12px 14px;box-shadow:0 3px 12px #00000006}.composer:focus-within{border-color:#888}.composer textarea{width:100%;resize:vertical;border:0;background:none;font:inherit;outline:none}.composer-foot{display:flex;align-items:center;justify-content:space-between;font-size:12px}
 @media(max-width:900px){.handoff-grid{display:flex;flex-direction:column}.thread{flex:1}.details{border-left:0;border-top:1px solid #e7e7e5;padding:16px 20px}.details dl{display:flex;flex-wrap:wrap}.details .el-button{width:auto}}
+@media(max-width:760px) {
+  .bar,.meta,.composer-foot {flex-wrap:wrap;gap:6px;height:auto;padding:8px 0}
+  .bar {padding-inline:14px}
+  .thread {padding:16px 14px;gap:14px}
+  .topic h2 {font-size:19px}
+  .composer textarea {font-size:16px}
+  .details {padding:14px}
+  .details dl {display:grid;grid-template-columns:auto minmax(0,1fr)}
+}
 </style>

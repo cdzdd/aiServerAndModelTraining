@@ -216,7 +216,7 @@ onMounted(()=>{void loadConversations();void loadModelStatus()})
 onUnmounted(()=>{instanceActive=false;handoffScope++;cancelStream();clearTimeout(historyTimer);listVersion++;detailVersion++;knowledgeVersion++;modelStatusVersion++})
 </script>
 <template>
-  <header class="page-heading"><p class="eyebrow">知识与服务</p><h1>问答与会话</h1><p class="muted">选择可访问的知识库发起会话。回答、来源和历史以当前权限为准。</p></header>
+  <header class="page-heading chat-page-heading"><p class="eyebrow">知识与服务</p><h1>问答与会话</h1><p class="muted">选择可访问的知识库发起会话。回答、来源和历史以当前权限为准。</p></header>
   <div class="model-status" aria-label="模型服务状态">
     <span role="status">{{ modelStatusLabel }}</span>
     <ElButton aria-label="刷新模型状态" :disabled="modelStatusLoading" @click="loadModelStatus">刷新模型状态</ElButton>
@@ -226,7 +226,7 @@ onUnmounted(()=>{instanceActive=false;handoffScope++;cancelStream();clearTimeout
   <p v-if="notice" role="status" class="success">{{ notice }}</p>
   <div v-if="session.state.user" class="chat-layout">
     <div class="chat-navigation">
-      <ConversationList :items="conversations" :selected-id="selectedId" :user-id="userId" :role="session.state.user.role" :page="conversationPage" :total="conversationTotal" :loading="conversationsLoading" @select="router.push('/chat/'+$event)" @create="openNew" @delete="remove" @page="loadConversations" />
+      <ConversationList :items="conversations" :selected-id="selectedId" :user-id="userId" :role="session.state.user.role" :page="conversationPage" :total="conversationTotal" :loading="conversationsLoading" @select="newOpen=false;router.push('/chat/'+$event)" @create="openNew" @delete="remove" @page="loadConversations" />
       <section v-if="newOpen" class="panel new-conversation" aria-label="新建会话"><h2>选择知识库</h2><p class="muted">只显示当前可访问的知识库，可跨页选择。</p>
         <p v-if="kbLoading" role="status">正在加载知识库…</p><p v-else-if="!available.length">暂无可用知识库。</p>
         <form @submit.prevent="create"><fieldset :disabled="creating">
@@ -279,9 +279,25 @@ onUnmounted(()=>{instanceActive=false;handoffScope++;cancelStream();clearTimeout
   .chat-main { grid-column: 2; grid-row: 2; }
 }
 @media (max-width:760px) {
-  .chat-layout { grid-template-columns: minmax(0,1fr); }
+  .chat-page-heading {margin-bottom:6px;padding:0;border:0}
+  .chat-page-heading p {display:none}
+  .chat-page-heading h1 {margin:0}
+  .model-status {margin:0 0 10px;justify-content:space-between;gap:4px}
+  .model-status .el-button {border:0;color:inherit;padding-inline:4px}
+  .chat-layout {grid-template-columns:minmax(0,1fr);gap:12px}
+  .chat-heading {align-items:flex-start;gap:8px}
+  .chat-heading h2 {font-size:17px}
+  .chat-main > .actions {padding-bottom:8px}
+  .new-conversation .checkbox {margin:0;min-height:44px;padding-block:6px}
+  .new-conversation .actions {position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 0 calc(8px + env(safe-area-inset-bottom))}
+  .composer {background:var(--paper);padding:10px}
+  .composer textarea {min-height:48px}
   .chat-navigation { grid-row: 1; }
   .chat-layout > .runtime-log { grid-column: 1; grid-row: 2; }
-  .chat-main { grid-column: 1; grid-row: 3; border: 0; padding: 6px 0; }
+  .chat-main { grid-column: 1; grid-row: 3; border: 0; padding: 2px 0; gap:12px;min-height:0; }
+}
+@media(max-width:760px) and (min-height:570px) {
+  .composer {position:sticky;bottom:env(safe-area-inset-bottom);box-shadow:0 -4px 12px #00000008}
+  .chat-main {scroll-margin-bottom:140px}
 }
 </style>

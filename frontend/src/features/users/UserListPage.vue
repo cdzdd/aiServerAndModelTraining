@@ -38,3 +38,13 @@ onMounted(()=>load())
   <UserEditor v-if="selected" :key="selected.id" :user="selected" @saving="saving=$event" @saved="saved" @cancel="selected=null" />
 </template>
 
+
+<style scoped>
+@media(max-width:680px) {
+  table, tbody {display:block}
+  thead {display:none}
+  tr {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  td {border:0;padding:0}
+  td:first-child {grid-column:1/-1}
+}
+</style>
