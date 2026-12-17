@@ -99,3 +99,18 @@ body:has(.auth-page) { background: var(--wash); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 @media(max-width:680px) { th, td { padding: 10px 8px; } .state-page { margin-top: 48px; } }
 
+
+@media(max-width:900px) {
+  body {overflow-wrap:anywhere}
+  button, .el-button, .checkbox {min-height:42px}
+  .el-button {max-width:100%;height:auto;white-space:normal;line-height:1.4;padding:8px 12px}
+  .el-button + .el-button {margin-left:0}
+  input:not([type=checkbox]):not([type=radio]), select, textarea {font-size:16px;min-height:44px;max-width:100%}
+  input[type=checkbox], input[type=radio] {width:18px;height:18px}
+  .page-heading {padding-bottom:14px;margin-bottom:16px}
+  .panel {padding:14px}
+  .pagination {justify-content:space-between;gap:6px}
+  .pagination .el-button {padding-inline:8px}
+  .auth-page {margin-top:clamp(24px,7dvh,64px)}
+  .auth-card {padding:20px}
+}

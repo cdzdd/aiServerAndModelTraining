@@ -136,4 +136,15 @@ td{max-width:320px;overflow-wrap:anywhere}.row-actions{display:flex;flex-wrap:wr
 .result-heading a{font-weight:550}
 .result-snippet{margin:6px 0 0}
 @media(max-width:680px){table,tbody,tr,td{display:block}thead{display:none}tr{padding:14px 0;border-bottom:1px solid var(--line)}td{border:0;max-width:none;padding:6px 8px}td:first-child{font-weight:600}.row-actions{margin-top:6px}}
+@media(max-width:680px) {
+  .knowledge-heading {align-items:stretch;flex-direction:column}
+  .knowledge-search {width:100%;min-width:0;flex:auto;gap:6px}
+  .knowledge-search .el-button {padding-inline:10px}
+  tr {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+  td {padding:2px 0;font-size:13px}
+  td:first-child,td:nth-child(4) {grid-column:1/-1}
+  td:first-child {font-size:15px;font-weight:500}
+  td small {font-weight:400}
+  td a {display:inline-block;padding-block:4px}
+}
 </style>

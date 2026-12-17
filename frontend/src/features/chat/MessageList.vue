@@ -44,4 +44,10 @@ function progressText(messageId:string) {
 .message-result { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--wash); font-size: 13px; }
 .message-result p { margin: 0; }
 .message-result .el-button { margin-top: 7px; }
+@media(max-width:760px) {
+  .message-heading {flex-wrap:wrap;gap:2px 8px}
+  .message-list {grid-template-columns:minmax(0,1fr);gap:16px}
+  .message {max-width:100%}
+  .message.user {max-width:92%}
+}
 </style>

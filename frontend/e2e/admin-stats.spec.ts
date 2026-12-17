@@ -85,6 +85,7 @@ test('fixed PostgreSQL statistics, Shanghai boundaries, safe audit and administr
     const oneDay=await api(page,'/admin/stats?from=2024-01-02T00%3A00%3A00%2B08%3A00&to=2024-01-03T00%3A00%3A00%2B08%3A00')
     expect(oneDay.body.generations.accepted).toBe(7)
 
+    await page.getByRole('button',{name:'菜单',exact:true}).click()
     await page.getByRole('link',{name:'审计记录'}).click()
     await page.getByLabel('审计开始日期').fill('2024-01-02')
     await page.getByLabel('审计结束日期').fill('2024-01-03')
