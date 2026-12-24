@@ -56,7 +56,7 @@ test('owner feedback persists, administrator resolves, owner edit reopens, and a
     await page.getByRole('textbox',{name:'消息内容'}).fill('办理业务需要什么？')
     await page.getByRole('button',{name:'发送问题'}).click()
     const answer='办理业务需要身份证。 [1]'
-    await expect(page.getByText(answer)).toBeVisible()
+    await expect(page.getByText(answer,{exact:true})).toBeVisible()
     const control=page.locator('.feedback-control')
     await expect(control).toHaveCount(1)
     await control.getByLabel('没帮助').check()
@@ -74,7 +74,7 @@ test('owner feedback persists, administrator resolves, owner edit reopens, and a
     await admin.getByRole('link',{name:'回答反馈'}).click()
     await expect(admin.getByText(ownerComment)).toBeVisible()
     await admin.locator('tr').filter({hasText:ownerComment}).getByRole('link',{name:'查看详情'}).click()
-    await expect(admin.getByText(answer)).toBeVisible()
+    await expect(admin.getByText(answer,{exact:true})).toBeVisible()
     await admin.getByRole('textbox',{name:'处理说明'}).fill('已核对办理材料')
     await admin.getByRole('button',{name:'标记已处理'}).click()
     await expect(admin.getByText('反馈已处理。')).toBeVisible()
@@ -96,7 +96,7 @@ test('owner feedback persists, administrator resolves, owner edit reopens, and a
     expect(reopened.body.feedback.resolution).toBe('')
     await page.getByRole('textbox',{name:'消息内容'}).fill('再次询问办理材料')
     await page.getByRole('button',{name:'发送问题'}).click()
-    await expect(page.getByText('结合前文，'+answer)).toBeVisible()
+    await expect(page.getByText('结合前文，'+answer,{exact:true})).toBeVisible()
     expect(await page.getByText('仍缺少办理地点').count()).toBe(0)
 
     await login(stranger,other.user.username)
