@@ -21,6 +21,7 @@ from app.modules.chat.schemas import (
 from app.modules.ingestion.models import Chunk
 from app.modules.knowledge.service import readable_knowledge_bases
 from app.modules.providers.schemas import LLMMessage
+from app.modules.rag.citations import render_answer
 from app.modules.rag.schemas import Citation
 from app.modules.retrieval.repository import active_candidates
 
@@ -243,6 +244,11 @@ def visible_messages(db, actor, messages):
         }
         if hidden:
             values.update(content=HIDDEN_EVIDENCE, citations=[])
+        elif citations := parsed.get(message.id):
+            # Only reformat exact legacy answers, never replace text inside a quote.
+            legacy = "\n\n".join(f"资料原文：{c.quote} [{c.index}]" for c in citations)
+            if message.content == legacy:
+                values["content"] = render_answer(citations)
         values["evidence_hidden"] = hidden
         result.append(MessageView.model_validate(values))
     return result

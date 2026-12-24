@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.core.database import create_db_engine
 from app.modules.ingestion.models import Chunk, Document, DocumentRevision, IngestionJob
 from app.modules.knowledge.models import KnowledgeBase
+from app.modules.rag.citations import render_answer
 from app.modules.rag.schemas import AnswerEvent, Citation
 from app.modules.retrieval.embedding import MODEL_ID, MODEL_REVISION
 from app.modules.retrieval.repository import active_candidates
@@ -53,7 +54,7 @@ class BrowserRAG:
     async def stream_answer(self, actor, kb_ids, question, history):
         citation = await asyncio.to_thread(self.evidence, actor, kb_ids)
         content = (
-            ("结合前文，" if history else "") + "资料原文：" + citation.quote + " [1]"
+            ("结合前文，" if history else "") + render_answer([citation])
             if citation
             else "当前可访问资料中没有依据。"
         )

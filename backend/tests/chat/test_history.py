@@ -209,3 +209,33 @@ def test_rag_history_considers_only_recent_three_completed_pairs_without_ancient
     assert [
         message.content for message in next_reservation.history if message.role == "assistant"
     ] == ["回答2", "回答3"]
+
+
+def test_legacy_quote_labels_only_removed_for_exact_assistant_template(chat_data):
+    from app.modules.chat.service import list_messages
+
+    conversation, reservation, citation = quoted(chat_data)
+    first = "资料原文：图书馆九点开放。"
+    second = "每周一开放。"
+    legacy = f"资料原文：{first} [1]\n\n资料原文：{second} [2]"
+    with chat_data.factory() as db:
+        db.get(Chunk, UUID(citation["chunk_id"])).text = first + second
+        answer = db.get(Message, reservation.assistant_message_id)
+        answer.content = legacy
+        answer.citations = [
+            citation | {"quote": first},
+            citation | {"index": 2, "quote": second},
+        ]
+        db.get(Message, answer.in_reply_to_id).content = legacy
+        db.commit()
+        question, result = list_messages(db, chat_data.actor, conversation.id)["items"]
+        assert question.content == legacy
+        assert result.content == f"{first} [1]\n\n{second} [2]"
+        assert [c.quote for c in result.citations] == [first, second]
+        assert answer.content == legacy
+        answer.content = legacy + " 另附备注"
+        db.flush()
+        assert (
+            list_messages(db, chat_data.actor, conversation.id)["items"][1].content
+            == answer.content
+        )

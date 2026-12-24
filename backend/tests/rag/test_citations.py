@@ -52,7 +52,7 @@ def test_quotes_and_metadata_only_come_from_selected_actual_prompt_hits():
         "paragraph_number": 3,
         "line_number": 7,
     }
-    assert render_answer(citations) == "资料原文：九点至十七点。 [2]"
+    assert render_answer(citations) == "九点至十七点。 [2]"
 
 
 @pytest.mark.parametrize("index", [True, False, 0, -1, 2, 99, 1.0, "1", str(UUID(int=1))])
@@ -140,3 +140,14 @@ def test_selection_count_and_total_quote_budget():
             validate_selection(select(selections), hits)
     _, citations, _ = validate_selection(select([dict(index=1, quote="文" * 800)]), hits)
     assert len(citations[0].quote) == 800
+
+
+def test_render_preserves_source_prefix_and_citation_order():
+    from app.modules.rag.citations import render_answer, validate_selection
+
+    quote = "资料原文：附件见附录。"
+    _, items, _ = validate_selection(
+        select([dict(index=2, quote=quote), dict(index=1, quote="周末闭馆。")]),
+        [hit(), hit(chunk_id=UUID(int=8), text=quote)],
+    )
+    assert render_answer(items) == f"{quote} [2]\n\n周末闭馆。 [1]"

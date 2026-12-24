@@ -54,7 +54,7 @@ test('real login, cited stream, history, stop/retry, revocation and ownership',a
     expect(conversationId).toMatch(/^[0-9a-f-]{36}$/)
     await page.getByRole('textbox',{name:'消息内容'}).fill('办理业务需要什么？')
     await page.getByRole('button',{name:'发送问题'}).click()
-    await expect(page.getByText('资料原文：办理业务需要身份证。 [1]')).toBeVisible()
+    await expect(page.getByText('办理业务需要身份证。 [1]',{exact:true})).toBeVisible()
     // Final history reconciliation replaces the optimistic title and closes stale evidence panels.
     await expect(page.getByRole('heading',{name:'办理业务需要什么？',exact:true})).toBeVisible()
     await expect(page.getByRole('button',{name:'查看引用'})).toBeVisible()
@@ -72,10 +72,10 @@ test('real login, cited stream, history, stop/retry, revocation and ownership',a
     await page.setViewportSize(desktop)
 
     await page.reload()
-    await expect(page.getByText('资料原文：办理业务需要身份证。 [1]')).toBeVisible()
+    await expect(page.getByText('办理业务需要身份证。 [1]',{exact:true})).toBeVisible()
     await page.getByRole('textbox',{name:'消息内容'}).fill('再确认办理材料')
     await page.getByRole('button',{name:'发送问题'}).click()
-    await expect(page.getByText('结合前文，资料原文：办理业务需要身份证。 [1]')).toBeVisible()
+    await expect(page.getByText('结合前文，办理业务需要身份证。 [1]',{exact:true})).toBeVisible()
 
     const streamKeys:string[]=[]
     page.on('request',request=>{
