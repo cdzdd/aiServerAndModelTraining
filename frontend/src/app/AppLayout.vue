@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { session } from '../features/auth/session'
 import { homeFor } from '../router/guards'
 import { errorMessage } from '../shared/api/errors'
 const router=useRouter(),busy=ref(false),error=ref('')
+const menuOpen=ref(false)
+watch(router.currentRoute,()=>{menuOpen.value=false})
 const roleLabels={user:'普通用户',agent:'客服',admin:'管理员'}
 async function logout() {
   if(busy.value) return
@@ -40,7 +42,10 @@ const links=computed(()=>{
       <RouterLink class="desk-brand" :to="homeFor(session.state.user.role)">
         <span class="brand-mark" aria-hidden="true">❯_</span>知识服务台
       </RouterLink>
-      <nav aria-label="主导航">
+      <button class="menu-toggle" type="button" :aria-expanded="menuOpen" aria-controls="workspace-menu" @click="menuOpen=!menuOpen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="menuOpen?'M5 5l14 14M5 19L19 5':'M3 6h18M3 12h18M3 18h18'"/></svg>菜单
+      </button>
+      <nav id="workspace-menu" aria-label="主导航" :class="{expanded:menuOpen}" @click="menuOpen=false">
         <p class="rail-label">工作区</p>
         <RouterLink v-for="link in links" :key="link.to" :to="link.to"
           :class="{current:$route.path===link.to || (link.to!==homeFor(session.state.user.role) && $route.path.startsWith(link.to+'/'))}">
@@ -69,5 +74,22 @@ nav svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;s
 .avatar {flex:none;display:grid;place-items:center;width:29px;height:29px;border-radius:50%;background:#e0e0dd}
 .desk-content {min-width:0;padding:clamp(22px,3vw,44px);width:100%;max-width:1400px;margin-inline:auto}
 .desk-content:has(.handoff-page){padding:0;max-width:none}
-@media(max-width:680px){.desk{display:block}.rail{position:static;height:auto;padding:12px 14px;border-right:none;border-bottom:1px solid #ddd;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}.rail nav{grid-row:2;grid-column:1/-1;display:flex;overflow:auto}.rail nav a{white-space:nowrap;font-size:13px}.rail-label{display:none}.rail-account{grid-row:1;grid-column:2;justify-self:end;margin:0;padding:0;border:0}.rail-account .avatar{display:none}}
+
+.menu-toggle { display:none }
+@media(max-width:900px) {
+  .desk {display:block}
+  .rail {position:static;height:auto;padding:6px 12px;border-right:0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}
+  .desk-brand {padding:0;font-size:15px;gap:8px}
+  .brand-mark {width:28px;height:28px;border-radius:8px}
+  .menu-toggle {display:flex;align-items:center;gap:6px;min-height:42px;background:none;border:0;padding:6px 8px}
+  .menu-toggle svg {width:18px;height:18px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+  .rail-label, .rail nav, .rail-account {display:none}
+  .rail nav.expanded {display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:6px 0 10px}
+  .rail nav a {min-height:44px;margin:0;padding:8px;gap:7px}
+  .rail nav.expanded + .rail-account {display:flex;grid-column:1/-1;padding:8px 4px 2px}
+  .desk-content {padding:16px clamp(12px,4vw,28px) calc(20px + env(safe-area-inset-bottom))}
+}
+@media(min-width:600px) and (max-width:900px) {
+  .rail nav.expanded {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 </style>
