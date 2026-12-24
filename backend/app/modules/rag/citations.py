@@ -54,4 +54,4 @@ def validate_selection(
 
 
 def render_answer(citations: list[Citation]) -> str:
-    return "\n\n".join(f"资料原文：{citation.quote} [{citation.index}]" for citation in citations)
+    return "\n\n".join(f"{citation.quote} [{citation.index}]" for citation in citations)

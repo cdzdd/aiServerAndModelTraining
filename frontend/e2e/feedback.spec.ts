@@ -55,7 +55,7 @@ test('owner feedback persists, administrator resolves, owner edit reopens, and a
     const conversationId=page.url().split('/').at(-1)!
     await page.getByRole('textbox',{name:'消息内容'}).fill('办理业务需要什么？')
     await page.getByRole('button',{name:'发送问题'}).click()
-    const answer='资料原文：办理业务需要身份证。 [1]'
+    const answer='办理业务需要身份证。 [1]'
     await expect(page.getByText(answer)).toBeVisible()
     const control=page.locator('.feedback-control')
     await expect(control).toHaveCount(1)
