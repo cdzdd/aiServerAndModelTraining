@@ -14,3 +14,11 @@
 2. Windows PowerShell 7，独立 PostgreSQL 和冻结依赖。首次统一检查的统计用例等待隐藏入口超时。按新路径改测试后，`npm run test:e2e --prefix frontend -- --config playwright.analytics.config.ts` 及 `node scripts/dev.mjs check` 在 `c52a675` 返回 0。脚本 9、后端 1286、评测 44、训练 287 通过且 2 跳过、前端 127、浏览器 21 + 4 + 1 通过。保留已有依赖弃用和构建分块提示。
 3. Chromium 和 WebKit 加载候选静态资源，使用三角色核对 320、390、430、768、1280 像素宽度。搜索、选库、历史引用、队列与后台未见页面横向溢出。此为浏览器模拟，未检验真机输入法。
 4. 运维单测 99 项通过，完整包 569443004 字节，SHA256 为 `cf57d0747360a628d1c6154ddb27d047df8d330cc4f31ddd30030a837bafacab`。本地和服务器从原包独立还原均一致。仅 Web 最后一层变化。
+
+## 2026-12-24 生产核验
+
+运维 [PR 49](https://github.com/cdzdd/Ferrari_Server/pull/49) 以 `ec5d48dfa6e214cc2d70cc9f7f50831b74bc0e88` 合入运维 main。合并树与受检树一致。服务器 `check-artifact` 核验通过，`deploy knowledge-qa --maintenance-window` 从 `4cbb49d36808` 切换至 `10a7ee830ea4`。PG 和上传资料一致备份批次 `20261224T055202858235Z`。五服务、原数据卷、基金进程、专用桥与 029 迁移头核验通过。QA ready 和基金健康入口均返回 200。
+
+正式域名返回构建时的 JS 与 CSS。Chromium 和 WebKit 手机视口以三角色登录，复查 320、390、430、768、1280 宽度的导航、选库、检索、历史、引用、队列和管理页。WebKit 从较宽视口切到 320 时曾在图表重绘前测得 37px 短暂横向溢出，等待 700ms 后往返切换各宽度均无溢出。未做真机键盘测试。
+
+本机 Ollama 精确缓存模型已预热。切换前后原计算节点均离线，匿名计算入口返回 403。已核对两条唯一探针与请求同源，恢复需另行授权该单一来源。历史回放通过，新生成尚未验收。业务 PR 53 与前序依赖尚未合入业务 main，保留 in_review。
